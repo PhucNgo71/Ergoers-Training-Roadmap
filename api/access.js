@@ -8,15 +8,185 @@ const cookieName='__Host-ergo_academy_session';
 function authorized(user){return !!(user?.id&&user.email_confirmed_at&&allowed(user.email)&&!(user.banned_until&&Date.parse(user.banned_until)>Date.now())&&!user.factors?.some(f=>f.status==='verified'));}
 function sessionCookie(token,age){return cookieName+'='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;}
 function page(ready) {
-return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Ergo Academy</title><style>
-*{box-sizing:border-box}body{margin:0;background:#eef4f0;color:#163d35;font:16px system-ui}header{padding:28px 6%;background:#123c36;color:white;font-size:24px;font-weight:750}main{display:grid;place-items:center;padding:24px;min-height:75vh}a{color:#136556}.signin{background:white;border:1px solid #d1dfd6;box-shadow:0 22px 90px #123c3622;border-radius:24px;padding:36px;max-width:460px;width:100%}.tag{font-size:12px;letter-spacing:2px;font-weight:750;color:#28745c}h2{font-size:30px;letter-spacing:-1px;margin:14px 0}p{line-height:1.6;color:#567067}label{display:block;font-weight:650;margin:22px 0 8px}input,button{font:inherit;border-radius:9px;padding:13px;width:100%}input{border:1px solid #a4bbb0}button{background:#136556;color:white;border:0;font-weight:650;cursor:pointer;margin-top:16px}button:disabled{opacity:.5;cursor:default}.secondary{background:#edf3ef;color:#285847}small{display:block;color:#657e72;line-height:1.6;margin-top:20px}.notice{background:#fff4d9;padding:12px;border-radius:9px;color:#715422;font-size:14px}#message{min-height:24px;font-size:14px}input:focus-visible,button:focus-visible{outline:3px solid #9ccab6;outline-offset:3px}[hidden]{display:none!important}@media(max-width:500px){.signin{padding:26px}}
-</style><header>ergoers road map</header><main><section class="signin" aria-labelledby="title"><span class="tag">ERGO ACADEMY · MEMBERS ONLY</span><h2 id="title">Your next step starts here.</h2><p>Sign in with the same Ergo account you use for POs and Project Management.</p>${ready?'':'<p class="notice">Email sign-in is being connected. Academy access is locked until setup is complete.</p>'}<form id="emailForm"><label for="email">Company email</label><input id="email" type="email" autocomplete="email" required placeholder="your.name@ergovn.com" maxlength="254"><button ${ready?'':'disabled'}>Send verification code</button></form><form id="codeForm" hidden><label for="code">Verification code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required placeholder="Enter code from your email"><button>Verify & enter academy</button><button type="button" class="secondary" id="change">Use another email</button></form><p id="message" role="status" aria-live="polite"></p><small>Only @ergovn.com and @tfw.space emails are accepted.<br>No password needed. Use an existing Ergo account.</small><p><a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a> · <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergo POs System</a></p></section></main><script>
-const emailForm=document.getElementById('emailForm'),codeForm=document.getElementById('codeForm'),email=document.getElementById('email'),code=document.getElementById('code'),message=document.getElementById('message');let selected='';
-async function post(url,data){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const b=await r.json();if(!r.ok)throw Error(b.error||'Please try again.');return b;}
-emailForm.onsubmit=async e=>{e.preventDefault();selected=email.value.trim().toLowerCase();if(!/^[^\\s@]+@(ergovn\\.com|tfw\\.space)$/.test(selected)){message.textContent='Use your @ergovn.com or @tfw.space email.';return;}const b=emailForm.querySelector('button');b.disabled=true;message.textContent='Sending your code…';try{await post('/auth/send',{email:selected});emailForm.hidden=true;codeForm.hidden=false;message.textContent='Check '+selected+' for your code. Check spam too.';code.focus();}catch(e){message.textContent=e.message;}finally{b.disabled=false;}};
-codeForm.onsubmit=async e=>{e.preventDefault();const b=codeForm.querySelector('button');b.disabled=true;message.textContent='Verifying…';try{await post('/auth/verify',{email:selected,token:code.value.trim()});location.reload();}catch(e){message.textContent=e.message;}finally{b.disabled=false;}};
-document.getElementById('change').onclick=()=>{codeForm.hidden=true;emailForm.hidden=false;code.value='';message.textContent='';email.focus();};
-</script></html>`;
+ return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | Ergoers Roadmap</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1b3028;background:#f5f8f6}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 5%,#dfefe5,transparent 58%),#f5f8f6}
+main{display:grid;place-items:center;min-height:100svh;padding:24px}
+.signin{width:min(100%,430px);padding:clamp(24px,7vw,42px);background:#fff;border:1px solid #d4e3db;border-radius:15px;box-shadow:0 16px 46px #15392d12}
+.shield{display:grid;place-items:center;width:50px;height:50px;margin-bottom:18px;border-radius:12px;color:#234b3b;background:#e7f3eb}
+h1{margin:0;color:#234b3b;font-size:clamp(25px,6vw,32px);line-height:1.15;letter-spacing:-.025em}
+p{margin:8px 0 0;color:#52675d;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+form{display:grid;gap:8px;margin-top:24px}
+label{font-size:14px;font-weight:600}
+.field{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 13px;border:1px solid #b8ccbf;border-radius:9px;color:#234b3b}
+.field:focus-within{outline:3px solid #59a68c;outline-offset:2px}
+.field svg{flex:none}
+input,button{font:inherit}
+input{width:100%;min-width:0;padding:10px 0;border:0;color:#1b3028;background:transparent;outline:none}
+#code{font-variant-numeric:tabular-nums;letter-spacing:.12em}
+#code::placeholder{letter-spacing:normal}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+.primary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:47px;margin-top:9px;padding:10px 14px;border:0;border-radius:9px;background:#234b3b;color:#fff;font-weight:650}
+.primary:hover:not(:disabled){background:#193c2e}
+.actions,.workspace-links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.actions{justify-content:space-between;margin-top:8px}
+.text,.workspace-links a{padding:3px 0;border:0;border-radius:3px;background:none;color:#234b3b;text-decoration:underline;text-underline-offset:3px;font-size:14px;font-weight:600}
+.workspace-links{margin-top:20px;padding-top:12px;border-top:1px solid #e0ebe4}
+.workspace-links a{font-size:13px}
+button:focus-visible,a:focus-visible{outline:3px solid #59a68c;outline-offset:3px}
+.notice{padding:10px 12px;border-radius:8px;background:#fff5df;color:#694b15}
+.error{color:#a02c25}
+#message:empty{display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+ <section class="signin" aria-labelledby="title">
+  <div class="shield" aria-hidden="true">
+   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.3-2.7a1 1 0 0 1 1.4 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+  </div>
+  <h1 id="title">Ergoers Roadmap</h1>
+  <p id="intro">Sign in with your Ergo work email.</p>
+  ${ready ? '' : '<p class="notice">Email sign-in is unavailable while setup is completed.</p>'}
+  <form id="emailForm">
+   <label for="email">Company email</label>
+   <div class="field">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+    <input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="name@ergovn.com" maxlength="254">
+   </div>
+   <button id="send" class="primary" type="submit" ${ready ? '' : 'disabled'}>Send sign-in code <span aria-hidden="true">→</span></button>
+   <div class="actions"><button id="existing" class="text" type="button" ${ready ? '' : 'disabled'}>I already have a code</button></div>
+  </form>
+  <form id="codeForm" hidden>
+   <p id="address"></p>
+   <label for="code">Email code</label>
+   <div class="field">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="8" r="5"/><path d="m12.5 11.5-8 8H2v-3l8-8m-3 8 2 2"/></svg>
+    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required placeholder="Enter code from your email">
+   </div>
+   <button id="verify" class="primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
+   <div class="actions">
+    <button id="change" class="text" type="button">Change email</button>
+    <button id="resend" class="text" type="button">Send a new code</button>
+   </div>
+  </form>
+  <p id="message" role="status" aria-live="polite"></p>
+  <nav class="workspace-links" aria-label="Ergo workspaces">
+   <a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a>
+   <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergovn POs</a>
+  </nav>
+ </section>
+</main>
+<script>
+const element = id => document.getElementById(id);
+const emailForm = element('emailForm'), codeForm = element('codeForm');
+const email = element('email'), code = element('code'), message = element('message');
+const send = element('send'), existing = element('existing'), verify = element('verify');
+const change = element('change'), resend = element('resend');
+let selected = '';
+let busy = false;
+
+function showMessage(text, isError = false) {
+ message.classList.toggle('error', isError);
+ message.textContent = text;
+}
+
+function readEmail() {
+ const value = email.value.trim().toLowerCase();
+ if (!/^[^\\s@]+@(ergovn\\.com|tfw\\.space)$/.test(value)) {
+  showMessage('Use your @ergovn.com or @tfw.space email.', true);
+  email.focus();
+  return '';
+ }
+ return value;
+}
+
+function showCode(address) {
+ selected = address;
+ emailForm.hidden = true;
+ codeForm.hidden = false;
+ element('intro').textContent = 'Enter the code sent to your company email.';
+ element('address').textContent = address;
+ code.value = '';
+ code.focus();
+}
+
+function setBusy(value) {
+ busy = value;
+ for (const button of [send, existing, verify, change, resend]) button.disabled = value;
+}
+
+async function post(url, data) {
+ const response = await fetch(url, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
+ });
+ const body = await response.json().catch(() => null);
+ if (!response.ok) throw Error(body?.error || 'Please try again.');
+}
+
+async function requestCode(address) {
+ if (!address || busy) return;
+ setBusy(true);
+ showMessage('Sending your code…');
+ try {
+  await post('/auth/send', {email: address});
+  showCode(address);
+  showMessage('Check your inbox for the sign-in code.');
+ } catch (error) {
+  showMessage(error instanceof TypeError ? 'Could not send a code. Please try again.' : error.message, true);
+ } finally {
+  setBusy(false);
+ }
+}
+
+emailForm.onsubmit = event => {
+ event.preventDefault();
+ if (!send.disabled) void requestCode(readEmail());
+};
+existing.onclick = () => {
+ if (busy || existing.disabled) return;
+ const address = readEmail();
+ if (address) {
+  showCode(address);
+  showMessage('');
+ }
+};
+resend.onclick = () => { void requestCode(selected); };
+change.onclick = () => {
+ if (busy) return;
+ emailForm.hidden = false;
+ codeForm.hidden = true;
+ element('intro').textContent = 'Sign in with your Ergo work email.';
+ selected = '';
+ code.value = '';
+ showMessage('');
+ email.focus();
+};
+codeForm.onsubmit = async event => {
+ event.preventDefault();
+ if (busy || !selected) return;
+ setBusy(true);
+ showMessage('Signing in…');
+ try {
+  await post('/auth/verify', {email: selected, token: code.value.trim()});
+  location.reload();
+ } catch (error) {
+  showMessage(error instanceof TypeError ? 'Could not verify the code. Please try again.' : error.message, true);
+  setBusy(false);
+ }
+};
+</script>
+</body>
+</html>`;
 }
 function json(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));}
 async function auth(endpoint,body,token){const base=project;const key=process.env.SUPABASE_PUBLISHABLE_KEY;const r=await fetch(base+'/auth/v1/'+endpoint,{method:body?'POST':'GET',headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});return {ok:r.ok,status:r.status,data:await r.json()};}
@@ -60,3 +230,4 @@ try{let data=await fs.readFile(file);const ext=path.extname(file);const types={'
 module.exports=handler;
 module.exports.allowed=allowed;
 module.exports.page=page;
+
