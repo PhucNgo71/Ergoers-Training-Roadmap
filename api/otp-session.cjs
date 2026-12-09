@@ -56,7 +56,7 @@ function readManagedSession(cookies, now = Date.now()) {
       typeof session.refreshToken !== 'string' || !session.refreshToken || session.refreshToken.length > 1500 ||
       typeof session.tokenKey !== 'string' || !keyPattern.test(session.tokenKey) ||
       !Number.isSafeInteger(session.accessExpiresAt) || !Number.isSafeInteger(session.idleUntil) ||
-      session.idleUntil <= now || session.idleUntil > now + idleMs) return null;
+      session.idleUntil <= now) return null;
   return session;
  } catch {
   return null;
@@ -65,7 +65,7 @@ function readManagedSession(cookies, now = Date.now()) {
 
 function managedCookies(session, accessToken, accessCookie, now = Date.now()) {
  const secret = key();
- const idle = Math.floor((session.idleUntil - now) / 1000);
+ const idle = Math.min(idleMs / 1000, Math.floor((session.idleUntil - now) / 1000));
  const access = Math.min(idle, Math.floor((session.accessExpiresAt - now) / 1000));
  if (!secret || idle <= 0 || access <= 0 || tokenKey(accessToken) !== session.tokenKey) return null;
  const iv = randomBytes(12);

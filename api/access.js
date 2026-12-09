@@ -191,7 +191,7 @@ codeForm.onsubmit = async event => {
 </html>`;
 }
 function json(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));}
-async function auth(endpoint,body,token){const base=project;const key=process.env.SUPABASE_PUBLISHABLE_KEY;const r=await fetch(base+'/auth/v1/'+endpoint,{method:body?'POST':'GET',headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});return {ok:r.ok,status:r.status,data:await r.json()};}
+async function auth(endpoint,body,token){const base=project;const key=process.env.SUPABASE_PUBLISHABLE_KEY;const r=await fetch(base+'/auth/v1/'+endpoint,{method:body?'POST':'GET',headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});return {ok:r.ok,status:r.status,data:await r.json()};}
 
 const rotations = new Map();
 
