@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const handleHub = require('./hub-auth.cjs');
+const {hasManagedSessions, idleMs, managedCookies, parseCookies, readManagedSession, refreshFromResponse,
+ renewalCookie, renewBeforeMs, tokenKey} = require('./otp-session.cjs');
 const project='https://dlfgepzuxmkjkjwyrrsp.supabase.co';
 const allowed = email => typeof email === 'string' && email.length<=254 && /^[^\s@]+@(ergovn\.com|tfw\.space)$/i.test(email);
 const root = path.resolve(__dirname, '../web');
@@ -190,6 +192,49 @@ codeForm.onsubmit = async event => {
 }
 function json(res,status,data){res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));}
 async function auth(endpoint,body,token){const base=project;const key=process.env.SUPABASE_PUBLISHABLE_KEY;const r=await fetch(base+'/auth/v1/'+endpoint,{method:body?'POST':'GET',headers:{apikey:key,...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});return {ok:r.ok,status:r.status,data:await r.json()};}
+
+const rotations = new Map();
+
+async function renewAccess(managed) {
+ const key = tokenKey(managed.refreshToken);
+ let operation = rotations.get(key);
+ if (!operation) {
+  operation = auth('token?grant_type=refresh_token', {refresh_token:managed.refreshToken})
+   .then(async result => {
+    if (!result.ok || typeof result.data?.access_token !== 'string') return null;
+    const access = await auth('user',null,result.data.access_token);
+    return access.ok && authorized(access.data) ? {data:result.data,user:access.data} : null;
+   }).catch(() => null).finally(() => rotations.delete(key));
+  rotations.set(key,operation);
+ }
+ const next = await operation;
+ if (!next || next.user.id !== managed.userId || managed.idleUntil <= Date.now()) return null;
+ const state = refreshFromResponse(next.data, managed.userId, managed.idleUntil);
+ return state ? {token:next.data.access_token,user:next.user,managed:state,rotated:true} : null;
+}
+
+async function authenticatedSession(cookies, {recover, activity = false}) {
+ let managed = readManagedSession(cookies);
+ let current = null;
+ if (cookies.has(cookieName)) {
+  try {
+   const token = decodeURIComponent(cookies.get(cookieName));
+   if (!token || token.length > 12000) return null;
+   if (managed && managed.tokenKey !== tokenKey(token)) managed = null;
+   const result = await auth('user',null,token);
+   if (result.ok) {
+    if (!authorized(result.data)) return null;
+    if (managed && result.data.id !== managed.userId) managed = null;
+    current = {token,user:result.data,managed};
+    if (!activity || !managed || managed.accessExpiresAt > Date.now() + renewBeforeMs) return current;
+   } else if (result.status !== 401) return null;
+  } catch {
+   return null;
+  }
+ }
+ return recover && managed ? await renewAccess(managed) || current : current;
+}
+
 async function handler(req,res){
 res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');
 const ready=process.env.SUPABASE_URL===project&&!!process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -199,14 +244,23 @@ if (pathname === '/auth/hub' || pathname === '/auth/hub/callback') {
   if (!ready) return false;
   const result=await auth('user',null,token);
   return result.ok&&result.data?.id===id&&authorized(result.data);
- },sessionCookie);
+ },sessionCookie,renewalCookie('',0));
 }
 if(req.method==='POST'){
  const origin=req.headers.origin;const host=req.headers.host;
  if(!origin||origin!=='https://'+host&&!(process.env.NODE_ENV==='test'&&origin==='http://'+host))return json(res,403,{error:'Request not allowed.'});
- if(pathname==='/auth/logout'){res.setHeader('Set-Cookie',sessionCookie('',0));return json(res,200,{ok:true});}
- if(!['/auth/send','/auth/verify'].includes(pathname))return json(res,404,{error:'Not found.'});
+ if(pathname==='/auth/logout'){res.setHeader('Set-Cookie',[sessionCookie('',0),renewalCookie('',0)]);return json(res,200,{ok:true});}
+ if(!['/auth/send','/auth/verify','/auth/activity'].includes(pathname))return json(res,404,{error:'Not found.'});
  if(!ready)return json(res,503,{error:'Email sign-in setup is not complete yet.'});
+ if(pathname==='/auth/activity'){
+  const session=await authenticatedSession(parseCookies(req.headers.cookie),{recover:true,activity:true});
+  if(!session?.managed)return json(res,401,{error:'Sign in to renew your Roadmap session.'});
+  const renewed=managedCookies({...session.managed,idleUntil:Date.now()+idleMs},session.token,sessionCookie);
+  if(!renewed)return json(res,503,{error:'Session renewal is temporarily unavailable.'});
+  res.setHeader('Set-Cookie',renewed);
+  res.statusCode=204;
+  return res.end();
+ }
  let body=req.body;try{if(typeof body==='string')body=JSON.parse(body);}catch{return json(res,400,{error:'Invalid request.'});}
  const email=typeof body?.email==='string'?body.email.trim().toLowerCase():'';if(email.length>254||!allowed(email))return json(res,403,{error:'Use your @ergovn.com or @tfw.space email.'});
  try{
@@ -214,18 +268,26 @@ if(req.method==='POST'){
  const token=String(body?.token||'');if(!/^\d{6,10}$/.test(token))return json(res,400,{error:'Enter the code from your email.'});
  const r=await auth('verify',{email,token,type:'email'});const u=r.data?.user;
  if(!r.ok||typeof r.data?.access_token!=='string'||!authorized(u)||u.email.toLowerCase()!==email||!Number.isFinite(r.data.expires_in)||r.data.expires_in<=0)return json(res,401,{error:'Code invalid or expired. Request a new code.'});
- res.setHeader('Set-Cookie',sessionCookie(r.data.access_token,Math.min(r.data.expires_in,3600)));return json(res,200,{ok:true});
+ const managed=hasManagedSessions()?refreshFromResponse(r.data,u.id,Date.now()+idleMs):null;
+ const cookies=managed&&managedCookies(managed,r.data.access_token,sessionCookie);
+ res.setHeader('Set-Cookie',cookies||[sessionCookie(r.data.access_token,Math.min(r.data.expires_in,3600)),renewalCookie('',0)]);
+ return json(res,200,{ok:true});
  }catch{return json(res,503,{error:'Sign-in is temporarily unavailable. Please try again.'});}
 }
 if(!['GET','HEAD'].includes(req.method)){res.setHeader('Allow','GET, HEAD, POST');return json(res,405,{error:'Method not allowed.'});}
-let user=null;const match=String(req.headers.cookie||'').split(';').map(part=>part.trim()).find(part=>part.startsWith(cookieName+'='));
-if(ready&&match&&match.length<12000){try{const r=await auth('user',null,decodeURIComponent(match.slice(cookieName.length+1)));if(r.ok&&authorized(r.data))user=r.data;}catch{}}
 if(pathname.startsWith('/auth/'))return json(res,404,{error:'Not found.'});
+const documentRequest=pathname==='/'||pathname.endsWith('.html');
+const session=ready?await authenticatedSession(parseCookies(req.headers.cookie),{recover:req.method==='GET'&&documentRequest}):null;
+const user=session?.user;
+if(session?.rotated){
+ const cookies=managedCookies(session.managed,session.token,sessionCookie);
+ if(cookies)res.setHeader('Set-Cookie',cookies);
+}
 if(!user&&pathname!=='/'&&!pathname.endsWith('.html'))return json(res,401,{error:'Sign in to access academy resources.'});
 if(!user){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");res.statusCode=200;return res.end(req.method==='HEAD'?'':page(ready));}
 if(pathname.includes('\\')||pathname.split('/').some(p=>p.startsWith('.')))return json(res,404,{error:'Not found.'});
 const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+path.sep))return json(res,404,{error:'Not found.'});
-try{let data=await fs.readFile(file);const ext=path.extname(file);const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.pdf':'application/pdf'};res.setHeader('Content-Type',types[ext]||'application/octet-stream');if(ext==='.html'){data=data.toString().replace('</body>',`<footer><a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a> · <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergo POs System</a> · <button onclick="fetch('/auth/logout',{method:'POST'}).then(response=>{if(response.ok)location.reload()})">Sign out</button></footer></body>`);}return res.end(req.method==='HEAD'?'':data);}catch{return json(res,404,{error:'Not found.'});}
+try{let data=await fs.readFile(file);const ext=path.extname(file);const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.pdf':'application/pdf'};res.setHeader('Content-Type',types[ext]||'application/octet-stream');if(ext==='.html'){data=data.toString().replace('</body>',`<footer><a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a> · <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergo POs System</a> · <button onclick="fetch('/auth/logout',{method:'POST'}).then(response=>{if(response.ok)location.reload()})">Sign out</button></footer>${session?.managed?'<script src="/auth-activity.js" defer></script>':''}</body>`);}return res.end(req.method==='HEAD'?'':data);}catch{return json(res,404,{error:'Not found.'});}
 }
 module.exports=handler;
 module.exports.allowed=allowed;
