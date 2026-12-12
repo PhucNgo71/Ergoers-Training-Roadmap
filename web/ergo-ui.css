@@ -1,0 +1,52 @@
+:root {
+  --ergo-green:#205545;
+  --ergo-green-hover:#174438;
+  --ergo-bg:#f4f7f4;
+  --ergo-surface:#fff;
+  --ergo-ink:#182f28;
+  --ergo-muted:#52675e;
+  --ergo-border:#dbe5df;
+  --ergo-success:#2a684d;
+  --ergo-warning:#73530c;
+  --ergo-danger:#9a352e;
+  --ergo-font:Arial,Helvetica,sans-serif;
+  --ergo-text-caption:13px;
+  --ergo-text-body:15px;
+  --ergo-text-label:16px;
+  --ergo-text-title:24px;
+  font: var(--ergo-text-body)/1.5 var(--ergo-font);
+  color:var(--ergo-ink);
+  background:var(--ergo-bg);
+}
+body { color:var(--ergo-ink); background:var(--ergo-bg); }
+h1 { font-size:var(--ergo-text-title); }
+.ergo-site-header {
+  min-height:60px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:8px 20px;padding:8px clamp(14px,3vw,42px);color:var(--ergo-ink);
+  background:var(--ergo-surface);border-bottom:1px solid var(--ergo-border);
+}
+.ergo-identity,.ergo-hub-link,.ergo-site-controls,.ergo-account-links {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+.ergo-hub-link,.ergo-account-links a {color:var(--ergo-green);font-weight:700;text-decoration:none;}
+.ergo-mark {display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:var(--ergo-green);color:white;font-size:16px;}
+.ergo-app-name {border-inline-start:1px solid var(--ergo-border);padding-inline-start:10px;font-size:var(--ergo-text-label);font-weight:700;}
+.ergo-languages {display:flex;padding:2px;gap:2px;border:1px solid var(--ergo-border);border-radius:8px;}
+.ergo-languages button,.ergo-account-links button {
+  padding:5px 8px;min-height:30px;background:transparent;color:var(--ergo-green);font-size:var(--ergo-text-caption);font-weight:700;
+}
+.ergo-languages button[aria-pressed="true"] {background:var(--ergo-green);color:white;}
+.ergo-site-header :focus-visible,.roadmap-nav :focus-visible {outline:3px solid var(--ergo-green);outline-offset:3px;}
+.ergo-account-links a {font-size:var(--ergo-text-caption);}
+.roadmap-nav {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px clamp(14px,3vw,42px);
+  border-bottom:1px solid var(--ergo-border);background:var(--ergo-surface);
+}
+.roadmap-nav a,.roadmap-nav button,.roadmap-nav a[aria-current],.roadmap-nav .agent-link {
+  color:var(--ergo-green);border:1px solid var(--ergo-border);background:var(--ergo-bg);border-radius:8px;
+  padding:7px 10px;text-decoration:none;font:700 var(--ergo-text-caption)/1.4 var(--ergo-font);
+}
+.roadmap-nav :is(a,button):hover {color:white;background:var(--ergo-green);}
+@media(max-width:767px) {
+  input:not([type="checkbox"]):not([type="radio"]),select,textarea {font-size:max(16px,1em);}
+  .ergo-site-header {align-items:flex-start;}
+  .roadmap-nav {gap:6px;}
+}

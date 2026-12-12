@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const handleHub = require('./hub-auth.cjs');
 const {hasManagedSessions, idleMs, managedCookies, parseCookies, readManagedSession, refreshFromResponse,
@@ -11,11 +12,11 @@ function authorized(user){return !!(user?.id&&user.email_confirmed_at&&allowed(u
 function sessionCookie(token,age){return cookieName+'='+encodeURIComponent(token)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;}
 function page(ready) {
  return `<!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in | Ergoers Roadmap</title>
+<title>Ergovn Roadmap</title>
 <style>
 :root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1b3028;background:#f5f8f6}
 *{box-sizing:border-box}
@@ -48,46 +49,56 @@ button:focus-visible,a:focus-visible{outline:3px solid #59a68c;outline-offset:3p
 .error{color:#a02c25}
 #message:empty{display:none}
 [hidden]{display:none!important}
+main{min-height:calc(100svh - 60px)}
+.primary{background:var(--ergo-green)}
+.primary:hover:not(:disabled){background:var(--ergo-green-hover)}
 </style>
+<style>${readFileSync(path.join(root,'ergo-ui.css'),'utf8')}</style>
 </head>
 <body>
+<header class="ergo-site-header">
+ <div class="ergo-identity"><a class="ergo-hub-link" href="https://ergovn-hub.vercel.app/"><span class="ergo-mark" aria-hidden="true">E</span><span>Ergo Hub</span></a><span class="ergo-app-name">Ergovn Roadmap</span></div>
+ <div class="ergo-site-controls"><div class="ergo-languages" role="group" aria-label="Ngôn ngữ" data-ergo-aria-label="Language"><button type="button" lang="vi" aria-label="Tiếng Việt" data-ergo-lang="vi" aria-pressed="true">VI</button><button type="button" lang="en" aria-label="English" data-ergo-lang="en" aria-pressed="false">EN</button></div>
+ </div>
+</header>
 <main>
  <section class="signin" aria-labelledby="title">
   <div class="shield" aria-hidden="true">
    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.3-2.7a1 1 0 0 1 1.4 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
   </div>
-  <h1 id="title">Ergoers Roadmap</h1>
-  <p id="intro">Sign in with your Ergo work email.</p>
-  ${ready ? '' : '<p class="notice">Email sign-in is unavailable while setup is completed.</p>'}
+  <h1 id="title">Ergovn Roadmap</h1>
+  <p id="intro"><span data-ergo-text="Sign in with your Ergo work email.">Đăng nhập bằng email công ty Ergo.</span></p>
+  ${ready ? '' : '<p class="notice"><span data-ergo-text="Email sign-in is unavailable while setup is completed.">Đăng nhập bằng email đang được thiết lập.</span></p>'}
   <form id="emailForm">
-   <label for="email">Company email</label>
+   <label for="email"><span data-ergo-text="Company email">Email công ty</span></label>
    <div class="field">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
     <input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="name@ergovn.com" maxlength="254">
    </div>
-   <button id="send" class="primary" type="submit" ${ready ? '' : 'disabled'}>Send sign-in code <span aria-hidden="true">→</span></button>
-   <div class="actions"><button id="existing" class="text" type="button" ${ready ? '' : 'disabled'}>I already have a code</button></div>
+   <button id="send" class="primary" type="submit" ${ready ? '' : 'disabled'}><span data-ergo-text="Send sign-in code">Gửi mã đăng nhập</span> <span aria-hidden="true">→</span></button>
+   <div class="actions"><button id="existing" class="text" type="button" ${ready ? '' : 'disabled'}><span data-ergo-text="I already have a code">Tôi đã có mã</span></button></div>
   </form>
   <form id="codeForm" hidden>
    <p id="address"></p>
-   <label for="code">Email code</label>
+   <label for="code"><span data-ergo-text="Email code">Mã xác thực</span></label>
    <div class="field">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="8" r="5"/><path d="m12.5 11.5-8 8H2v-3l8-8m-3 8 2 2"/></svg>
-    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required placeholder="Enter code from your email">
+    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required placeholder="Nhập mã từ email" data-ergo-placeholder="Enter code from your email">
    </div>
-   <button id="verify" class="primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
+   <button id="verify" class="primary" type="submit"><span data-ergo-text="Sign in">Đăng nhập</span> <span aria-hidden="true">→</span></button>
    <div class="actions">
-    <button id="change" class="text" type="button">Change email</button>
-    <button id="resend" class="text" type="button">Send a new code</button>
+    <button id="change" class="text" type="button"><span data-ergo-text="Change email">Đổi email</span></button>
+    <button id="resend" class="text" type="button"><span data-ergo-text="Send a new code">Gửi mã mới</span></button>
    </div>
   </form>
   <p id="message" role="status" aria-live="polite"></p>
-  <nav class="workspace-links" aria-label="Ergo workspaces">
-   <a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a>
+  <nav class="workspace-links" aria-label="Ứng dụng Ergo" data-ergo-aria-label="Ergo workspaces">
+   <a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PMs</a>
    <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergovn POs</a>
   </nav>
  </section>
 </main>
+<script>${readFileSync(path.join(root,'ergo-ui.js'),'utf8')}</script>
 <script>
 const element = id => document.getElementById(id);
 const emailForm = element('emailForm'), codeForm = element('codeForm');
@@ -99,7 +110,8 @@ let busy = false;
 
 function showMessage(text, isError = false) {
  message.classList.toggle('error', isError);
- message.textContent = text;
+ message.setAttribute('data-ergo-text',text);
+ message.textContent = ErgoRoadmapUI.translate(text);
 }
 
 function readEmail() {
@@ -116,7 +128,8 @@ function showCode(address) {
  selected = address;
  emailForm.hidden = true;
  codeForm.hidden = false;
- element('intro').textContent = 'Enter the code sent to your company email.';
+ element('intro').setAttribute('data-ergo-text','Enter the code sent to your company email.');
+ element('intro').textContent = ErgoRoadmapUI.translate('Enter the code sent to your company email.');
  element('address').textContent = address;
  code.value = '';
  code.focus();
@@ -167,7 +180,8 @@ change.onclick = () => {
  if (busy) return;
  emailForm.hidden = false;
  codeForm.hidden = true;
- element('intro').textContent = 'Sign in with your Ergo work email.';
+ element('intro').setAttribute('data-ergo-text','Sign in with your Ergo work email.');
+ element('intro').textContent = ErgoRoadmapUI.translate('Sign in with your Ergo work email.');
  selected = '';
  code.value = '';
  showMessage('');
@@ -287,7 +301,7 @@ if(!user&&pathname!=='/'&&!pathname.endsWith('.html'))return json(res,401,{error
 if(!user){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");res.statusCode=200;return res.end(req.method==='HEAD'?'':page(ready));}
 if(pathname.includes('\\')||pathname.split('/').some(p=>p.startsWith('.')))return json(res,404,{error:'Not found.'});
 const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+path.sep))return json(res,404,{error:'Not found.'});
-try{let data=await fs.readFile(file);const ext=path.extname(file);const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.pdf':'application/pdf'};res.setHeader('Content-Type',types[ext]||'application/octet-stream');if(ext==='.html'){data=data.toString().replace('</body>',`<footer><a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PM</a> · <a href="https://ergovn-po-system.vercel.app/team/workspace">Ergo POs System</a> · <button onclick="fetch('/auth/logout',{method:'POST'}).then(response=>{if(response.ok)location.reload()})">Sign out</button></footer>${session?.managed?'<script src="/auth-activity.js" defer></script>':''}</body>`);}return res.end(req.method==='HEAD'?'':data);}catch{return json(res,404,{error:'Not found.'});}
+try{let data=await fs.readFile(file);const ext=path.extname(file);const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.pdf':'application/pdf'};res.setHeader('Content-Type',types[ext]||'application/octet-stream');if(ext==='.html'){data=data.toString().replace('<div class="ergo-account-links" data-roadmap-account></div>',`<div class="ergo-account-links" data-roadmap-account><a href="https://ergovn-pm-system.vercel.app/#projects">Ergovn PMs</a><a href="https://ergovn-po-system.vercel.app/team/workspace">Ergovn POs</a><button type="button" onclick="fetch('/auth/logout',{method:'POST'}).then(response=>{if(response.ok)location.reload()})"><span data-ergo-text="Sign out">Đăng xuất</span></button></div>`).replace('</body>',`${session?.managed?'<script src="/auth-activity.js" defer></script>':''}</body>`);}return res.end(req.method==='HEAD'?'':data);}catch{return json(res,404,{error:'Not found.'});}
 }
 module.exports=handler;
 module.exports.allowed=allowed;
